@@ -1,0 +1,228 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Cookie</title>
+<style>
+:root{--bg:#f4f7fb;--card:#fff;--text:#12202e;--muted:#5d7083;--accent:#0a84c6;--me:#dbeefa;--ai:#eef1f5;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);color-scheme:light}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0a121b;--card:#111c28;--text:#e6f1fa;--muted:#8aa0b4;--accent:#3cc8ff;--me:#12354a;--ai:#17232f;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#0a121b;--card:#111c28;--text:#e6f1fa;--muted:#8aa0b4;--accent:#3cc8ff;--me:#12354a;--ai:#17232f;color-scheme:dark}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--text);font-family:system-ui,-apple-system,"Segoe UI",sans-serif;display:flex;flex-direction:column;max-width:720px;margin:0 auto;padding:12px 16px}
+#top{display:flex;align-items:center;justify-content:space-between;gap:8px}
+h1{font-size:1.1rem;letter-spacing:.3em;text-transform:uppercase;margin:4px 0;color:var(--accent)}
+.dots{display:flex;gap:6px;align-items:center}
+.dot{width:22px;height:22px;border-radius:50%;border:2px solid var(--card);padding:0;min-height:0}
+#orb{width:72px;height:72px;border-radius:50%;margin:4px auto 10px;border:2px solid var(--accent);background:radial-gradient(circle,var(--accent) 0%,transparent 70%);opacity:.6;transition:.3s}
+#orb.on{opacity:1;box-shadow:0 0 30px var(--accent);animation:p 1.2s infinite}
+@keyframes p{50%{transform:scale(1.12)}}
+#chips{display:flex;gap:6px;overflow-x:auto;padding-bottom:6px}
+#chips button{white-space:nowrap;min-height:34px;font-size:.85rem;padding:0 12px;border-radius:17px}
+details{font-size:.9rem;margin:4px 0}
+summary{cursor:pointer;color:var(--muted)}
+#panel{background:var(--card);border-radius:10px;padding:8px 12px;margin-top:6px;max-height:30vh;overflow-y:auto}
+#panel ul{margin:2px 0 8px;padding-left:20px}
+#log{flex:1;overflow-y:auto;display:flex;flex-direction:column;gap:8px;padding:4px}
+.m{max-width:85%;padding:10px 14px;border-radius:14px;line-height:1.4;white-space:pre-wrap}
+.me{align-self:flex-end;background:var(--me)}
+.ai{align-self:flex-start;background:var(--ai)}
+#cd{text-align:center;font-weight:600;color:var(--accent);min-height:1.2em;margin-top:6px}
+#bar{display:flex;gap:8px;padding-top:6px}
+input,select{padding:12px;border-radius:10px;border:1px solid var(--muted);background:var(--card);color:var(--text);font-size:1rem}
+input{flex:1;min-width:0}
+select{width:100%;margin-top:8px;font-size:.9rem;padding:10px}
+button{border:0;border-radius:10px;padding:0 16px;background:var(--accent);color:#04202e;font-size:1rem;cursor:pointer;min-height:44px}
+button.alt{background:var(--card);color:var(--text);border:1px solid var(--muted)}
+#note{font-size:.8rem;color:var(--muted);text-align:center;margin-top:8px;min-height:1em}
+</style>
+</head>
+<body>
+<div id="top"><h1>Cookie</h1><div class="dots" id="dots"></div></div>
+<div id="orb"></div>
+<div id="chips"></div>
+<details id="dt"><summary>📋 Mes listes et ma mémoire</summary><div id="panel"></div></details>
+<div id="log"></div>
+<div id="cd"></div>
+<div id="bar">
+  <button id="mic" class="alt" title="Parler">🎤</button>
+  <input id="txt" placeholder="Parle ou écris à Cookie…" autocomplete="off">
+  <button id="send">Envoyer</button>
+  <button id="mute" class="alt" title="Voix">🔊</button>
+</div>
+<select id="vsel" title="Voix"></select>
+<div id="note"></div>
+<script>
+const $=id=>document.getElementById(id);
+const log=$('log'),orb=$('orb'),note=$('note'),txt=$('txt'),vsel=$('vsel'),cd=$('cd'),panel=$('panel');
+let sample=null,dict=null,ref=null,voiceOn=true,listening=false,history=[],pendingLink=null,timers=[],tick=null,buf='',sendT=null;
+let S={mem:[],lists:{},mode:'cool',color:'',nick:''};
+const MODES={cool:'sympa, efficace, avec une pointe d’humour',drole:'très drôle, plein d’esprit, avec de petites blagues',serieux:'sérieux, précis et concis, sans plaisanterie',jarvis:'très poli et élégant, comme le Jarvis d’Iron Man, et tu vouvoies',decontracte:'ultra décontracté et familier, comme un pote'};
+const COLORS=['#2b8cff','#9b6bff','#2fbf71','#ff8a3d','#ff5c8a'];
+const JOKES=['Pourquoi les plongeurs plongent-ils toujours en arrière ? Parce que sinon ils tombent dans le bateau.','Qu’est-ce qu’un crocodile qui surveille la cour ? Un Lacoste garde.','Pourquoi les ordinateurs ont-ils froid ? Parce qu’ils ont toujours Windows ouvert.','Quel est le comble pour un électricien ? De ne pas être au courant.','Que dit un pixel qui rate un examen ? Je n’ai pas la définition.','Pourquoi le livre de maths est triste ? Il a trop de problèmes.'];
+const SITES={youtube:'https://www.youtube.com/',google:'https://www.google.com/',netflix:'https://www.netflix.com/',spotify:'https://open.spotify.com/',gmail:'https://mail.google.com/',github:'https://github.com/',twitch:'https://www.twitch.tv/','wikipédia':'https://fr.wikipedia.org/'};
+
+// ---------- Sauvegarde (en ligne si possible, sinon dans le navigateur) ----------
+async function load(){
+  try{const u=await claude.use('user');const id=u&&await u.id();
+    if(id){const d=await claude.use('db');ref=d.doc('data/users/'+id+'/cookie');const s=await ref.get();if(s.exists){S=Object.assign(S,s.data());return}}}catch(e){ref=null}
+  try{S=Object.assign(S,JSON.parse(localStorage.getItem('cookie-s')||'{}'))}catch(e){}
+}
+function save(){try{localStorage.setItem('cookie-s',JSON.stringify(S))}catch(e){}if(ref)ref.set(JSON.parse(JSON.stringify(S))).catch(()=>{});render()}
+function render(){
+  panel.textContent='';
+  const parts=Object.keys(S.lists).filter(k=>S.lists[k].length).map(k=>['📋 '+k,S.lists[k]]);
+  if(S.mem.length)parts.push(['🧠 Mémoire',S.mem]);
+  if(!parts.length){panel.textContent='Rien pour l’instant. Essaie : « ajoute du lait à ma liste de courses ».';return}
+  parts.forEach(([t,a])=>{const h=document.createElement('b');h.textContent=t;const u=document.createElement('ul');a.forEach(x=>{const l=document.createElement('li');l.textContent=x;u.appendChild(l)});panel.append(h,u)});
+}
+function applyColor(){if(S.color)document.documentElement.style.setProperty('--accent',S.color)}
+
+// ---------- Affichage et voix ----------
+function add(role,text){const d=document.createElement('div');d.className='m '+role;d.textContent=text;log.appendChild(d);log.scrollTop=log.scrollHeight;return d}
+const MALE=/thomas|paul|henri|antoine|nicolas|mathieu|claude|jérôme|jerome|rémy|remy|male/i,NAT=/natural|neural|online|premium|enhanced|siri/i;
+function frVoices(){try{return speechSynthesis.getVoices().filter(v=>v.lang&&v.lang.toLowerCase().startsWith('fr'))}catch(e){return[]}}
+function pickVoice(){const vs=frVoices();return vs.find(v=>v.name===vsel.value)||vs[0]}
+function fillVoices(){const vs=frVoices();if(!vs.length)return;const keep=vsel.value;vsel.innerHTML='';
+  vs.forEach(v=>{const o=document.createElement('option');o.value=v.name;o.textContent=(NAT.test(v.name)?'⭐ ':'')+v.name+' ('+v.lang+')';vsel.appendChild(o)});
+  vsel.value=(vs.find(v=>v.name===keep)||vs.find(v=>MALE.test(v.name)&&NAT.test(v.name))||vs.find(v=>NAT.test(v.name))||vs.find(v=>MALE.test(v.name))||vs[0]).name}
+if('speechSynthesis' in window){speechSynthesis.onvoiceschanged=fillVoices;fillVoices()}
+vsel.onchange=()=>speak('Salut, voici ma nouvelle voix.');
+function speak(t){
+  if(!voiceOn||!('speechSynthesis' in window))return;
+  try{speechSynthesis.cancel();const clean=t.replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/gu,'').replace(/\s+/g,' ');
+  const parts=clean.match(/[^.!?…]+[.!?…]*/g)||[clean];
+  parts.forEach((p,i)=>{if(!p.trim())return;const u=new SpeechSynthesisUtterance(p.trim());u.lang='fr-FR';u.rate=0.95;
+    const v=pickVoice();if(v){u.voice=v;u.pitch=(MALE.test(v.name)?1:0.75)*(i%2?1.03:0.99)}
+    u.onstart=()=>orb.classList.add('on');u.onend=()=>{if(i===parts.length-1)orb.classList.remove('on')};speechSynthesis.speak(u)})}catch(e){}
+}
+function beep(){try{const c=window.__ac||new (window.AudioContext||window.webkitAudioContext)();c.resume&&c.resume();[0,.4,.8].forEach(t=>{const o=c.createOscillator(),g=c.createGain();o.connect(g);g.connect(c.destination);o.frequency.value=880;g.gain.value=.2;o.start(c.currentTime+t);o.stop(c.currentTime+t+.25)})}catch(e){}}
+document.addEventListener('pointerdown',()=>{try{window.__ac=window.__ac||new (window.AudioContext||window.webkitAudioContext)();window.__ac.resume()}catch(e){}});
+
+// ---------- Nombres, durées, minuteurs ----------
+const NUM={'dix-sept':17,'dix-huit':18,'dix-neuf':19,treize:13,quatorze:14,quinze:15,seize:16,onze:11,douze:12,vingt:20,trente:30,quarante:40,cinquante:50,soixante:60,un:1,une:1,deux:2,trois:3,quatre:4,cinq:5,six:6,sept:7,huit:8,neuf:9,dix:10};
+function numFix(s){
+  s=s.replace(/(?:une? )?demi[- ]heure/g,'30 minutes').replace(/(?:une? )?quart d.heure/g,'15 minutes');
+  s=s.replace(/(vingt|trente|quarante|cinquante)(?:[- ]et)?[- ](une?|deux|trois|quatre|cinq|six|sept|huit|neuf)(?![a-zà-ÿ])/g,(m,a,b)=>NUM[a]+NUM[b]);
+  s=s.replace(/(?<![a-zà-ÿ])(dix-sept|dix-huit|dix-neuf|treize|quatorze|quinze|seize|onze|douze|vingt|trente|quarante|cinquante|soixante|une?|deux|trois|quatre|cinq|six|sept|huit|neuf|dix)(?![a-zà-ÿ])/g,m=>NUM[m]);
+  return s.replace(/(\d+) heures? et demie?/g,(m,h)=>(h*60+30)+' minutes').replace(/(\d+) heures? et quart/g,(m,h)=>(h*60+15)+' minutes');
+}
+function dur(s){let ms=0,f=false;s.replace(/(\d+)\s*(heures?|h|minutes?|min|secondes?|sec|s)(?![a-zà-ÿ])/g,(m,n,u)=>{f=true;n=+n;ms+=/^h/.test(u)?n*36e5:/^m/.test(u)?n*6e4:n*1e3;return m});return f?ms:0}
+function fmt(ms){const h=Math.floor(ms/36e5),mi=Math.floor(ms%36e5/6e4),se=Math.round(ms%6e4/1e3);return [h&&h+' heure'+(h>1?'s':''),mi&&mi+' minute'+(mi>1?'s':''),se&&se+' seconde'+(se>1?'s':'')].filter(Boolean).join(' et ')}
+function clock(ms){const s=Math.ceil(ms/1000),h=Math.floor(s/3600),m=Math.floor(s%3600/60),r=s%60,p=n=>String(n).padStart(2,'0');return (h?h+':':'')+p(m)+':'+p(r)}
+function startTimer(ms,label){
+  timers.push({end:Date.now()+ms,msg:label||('Ding ding ! Ton minuteur de '+fmt(ms)+' est terminé.')});
+  cd.textContent='⏱ '+clock(ms);if(tick)return;
+  tick=setInterval(()=>{const now=Date.now();
+    timers.filter(t=>t.end<=now).forEach(t=>{beep();add('ai',t.msg);speak(t.msg)});
+    timers=timers.filter(t=>t.end>now);
+    cd.textContent=timers.length?'⏱ '+timers.map(t=>clock(t.end-now)).join('  ·  '):'';
+    if(!timers.length){clearInterval(tick);tick=null}},250);
+}
+
+// ---------- Commandes ----------
+const LN="(?: (?:de |des |du |d['’])?(.+))?$";
+const R=(a)=>new RegExp(a+LN);
+const clean=x=>(x||'').replace(/[.!?]+$/,'').trim();
+const CV=[[/km|kilom[èe]tres?(?= en miles?)/,/(km|kilom[èe]tres?) en miles?/,v=>v*.621371,'miles'],[0,/miles? en (km|kilom)/,v=>v*1.609344,'kilomètres'],[0,/(kg|kilos?) en (livres?|lb)/,v=>v*2.20462,'livres'],[0,/(livres?|lb) en (kg|kilos?)/,v=>v*.453592,'kilos'],[0,/celsius en fahrenheit/,v=>v*9/5+32,'degrés Fahrenheit'],[0,/fahrenheit en celsius/,v=>(v-32)*5/9,'degrés Celsius']];
+function listName(m,s){return clean(m)||(/pense/.test(s)?'notes':'courses')}
+function local2(q){
+  q=q.replace(/^\s*(?:hey |ok |dis )?cookie[\s,!.:]*/i,'');
+  const s=q.toLowerCase().replace(/[.!?\s]+$/,'');let m;
+  // Réglages
+  if(m=s.match(/mode\s+(dr[ôo]le|s[ée]rieux|jarvis|d[ée]contract[ée]|cool)/)){const k=m[1].replace(/[ôo]le/,'ole').replace(/[ée]/g,'e').replace('ole','ole');S.mode=/dr/.test(k)?'drole':/ri/.test(k)?'serieux':/jarvis/.test(k)?'jarvis':/contr/.test(k)?'decontracte':'cool';save();return 'Mode '+m[1]+' activé.'}
+  if(m=s.match(/appelle[- ]moi\s+(.+)/)){S.nick=m[1].charAt(0).toUpperCase()+m[1].slice(1);save();return 'Très bien, je t’appellerai '+S.nick+'.'}
+  // Mémoire
+  if(m=s.match(/(?:souviens[- ]toi|retiens|rappelle[- ]toi)\s+(?:que\s+)?(.+)/)){S.mem.push(m[1]);S.mem=S.mem.slice(-30);save();return 'C’est noté, je m’en souviendrai.'}
+  if(/oublie (tout|ce que)|efface ta m[ée]moire/.test(s)){S.mem=[];save();return 'Mémoire effacée, on repart de zéro.'}
+  if(/qu.est-ce que tu sais|de quoi tu te souviens/.test(s))return S.mem.length?'Je sais que : '+S.mem.join(' ; ')+'.':'Je ne sais encore rien sur toi. Dis-moi « retiens que… ».';
+  // Listes et notes
+  if(m=s.match(R('(?:ajoute|mets?|rajoute)\\s+(.+?)\\s+(?:à|a|sur|dans)\\s+(?:ma|mon|la|le)\\s+(?:liste|pense[- ]bête)'))){const n=listName(m[2],s);(S.lists[n]=S.lists[n]||[]).push(m[1]);save();return 'C’est ajouté à ta liste '+n+'.'}
+  if(m=s.match(R('(?:retire|enl[èe]ve|supprime|barre)\\s+(.+?)\\s+(?:de|dans|sur)\\s+(?:ma|mon|la)\\s+(?:liste|pense[- ]bête)'))){const n=listName(m[2],s),it=m[1].replace(/^(du |des |de la |le |la )/,'');const a=S.lists[n]||[],b=a.filter(x=>!x.toLowerCase().includes(it));S.lists[n]=b;save();return a.length>b.length?'C’est retiré.':'Je ne trouve pas ça dans ta liste '+n+'.'}
+  if(m=s.match(R('vide\\s+(?:ma|la)\\s+liste'))){S.lists[listName(m[1],s)]=[];save();return 'Liste vidée.'}
+  if(m=s.match(R('(?:lis|montre|affiche|dis)[- ]moi\\s+(?:ma|mon|la)\\s+(?:liste|pense[- ]bête)'))){const n=listName(m[1],s),a=S.lists[n]||[];$('dt').open=true;return a.length?'Ta liste '+n+' : '+a.join(', ')+'.':'Ta liste '+n+' est vide.'}
+  if(m=s.match(/^(?:note|pense[- ]bête)\s+(?:que\s+)?(.+)/)){(S.lists.notes=S.lists.notes||[]).push(m[1]);save();return 'Noté dans tes notes.'}
+  // Rappels et minuteurs
+  const s2=numFix(s);
+  if(/annule.*(minuteur|alarme|chrono|rappel)/.test(s)){timers=[];cd.textContent='';return 'Minuteurs annulés.'}
+  if((m=s2.match(/rappelle[- ]moi\s+dans\s+(.+?)\s+(?:de |d['’])\s*(.+)/))&&dur(m[1])){startTimer(dur(m[1]),'Rappel : '+m[2]+'.');return 'Compris, je te le rappelle dans '+fmt(dur(m[1]))+'.'}
+  const hasW=/minuterie|timer|minuteur|chrono|alarme|r[ée]veille|compte [àa] rebours/.test(s),ms=dur(s2);
+  if(ms&&(hasW||/dans \d+|pr[ée]viens[- ]moi/.test(s2))){startTimer(ms);return 'C’est parti, minuteur de '+fmt(ms)+'.'}
+  if(hasW)return 'Dis-moi une durée, par exemple : minuteur de 5 minutes.';
+  // Petits outils
+  if(/blague|fais[- ]moi rire/.test(s))return JOKES[Math.floor(Math.random()*JOKES.length)];
+  if(/pile ou face/.test(s))return Math.random()<.5?'Pile !':'Face !';
+  if(/\bd[ée]\b/.test(s)&&/lance|jette|roule|un d[ée]/.test(s))return 'Le dé donne '+(1+Math.floor(Math.random()*6))+'.';
+  if(m=s2.match(/nombre (?:au hasard|al[ée]atoire)(?: entre (\d+) et (\d+))?/)){const a=+(m[1]||1),b=+(m[2]||100);return 'Je tire le '+(a+Math.floor(Math.random()*(b-a+1)))+'.'}
+  const num=parseFloat(((s2.match(/-?\d+(?:[.,]\d+)?/)||[''])[0]).replace(',','.'));
+  if(!isNaN(num))for(const c of CV)if(c[1].test(s)){return num+' = '+String(Math.round(c[2](num)*100)/100).replace('.',',')+' '+c[3]+'.'}
+  if(m=s2.match(/(?:combien (?:font|fait)|calcule)\s+(.+)/)){const e=m[1].replace(/multipli[ée] par|fois|×|\bx\b/g,'*').replace(/divis[ée] par|÷/g,'/').replace(/\bplus\b/g,'+').replace(/\bmoins\b/g,'-').replace(/,/g,'.');
+    if(/^[\d\s+\-*/().]+$/.test(e)){try{const v=Function('return '+e)();if(isFinite(v))return 'Ça fait '+String(Math.round(v*1e6)/1e6).replace('.',',')+'.'}catch(x){}}}
+  // Météo et sites
+  if(/m[ée]t[ée]o/.test(s)){const c=(s.match(/m[ée]t[ée]o\s+(?:à|a|de|pour|sur)?\s*(.+)/)||[])[1]||'';pendingLink='https://www.google.com/search?q='+encodeURIComponent('météo '+c);return 'Je ne peux pas lire la météo moi-même ici, mais je t’ouvre la page.'}
+  const yt=s.match(/(?:cherche|recherche|mets?|lance|joue)\s+(.+?)\s+sur youtube/);
+  if(yt){pendingLink='https://www.youtube.com/results?search_query='+encodeURIComponent(yt[1]);return 'Je cherche « '+yt[1]+' » sur YouTube.'}
+  const gg=s.match(/(?:cherche|recherche)\s+(.+?)\s+sur google/);
+  if(gg){pendingLink='https://www.google.com/search?q='+encodeURIComponent(gg[1]);return 'Je cherche « '+gg[1]+' » sur Google.'}
+  if(/ouvre|ouvrir|va sur|lance/.test(s))for(const k in SITES)if(s.includes(k)){pendingLink=SITES[k];return 'J’ouvre '+k+'.'}
+  // Heure et date
+  if(/quelle heure|l’heure|l'heure/.test(s))return 'Il est '+new Date().toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'})+'.';
+  if(/quel jour|la date|on est quel/.test(s))return 'Nous sommes le '+new Date().toLocaleDateString('fr-FR',{weekday:'long',day:'numeric',month:'long',year:'numeric'})+'.';
+  return null;
+}
+
+// ---------- Conversation ----------
+function instr(){return 'Tu t’appelles Cookie, l’assistant personnel de l’utilisateur'+(S.nick?' (appelle-le '+S.nick+')':'')+' : '+MODES[S.mode]+'. Tu réponds toujours en français, en 1 à 3 phrases courtes, sans markdown, ni listes, ni emojis, ni parenthèses. Parle comme à l’oral, naturellement.'+(S.mem.length?'\n\nCe que tu sais sur l’utilisateur : '+S.mem.join(' ; ')+'.':'')}
+async function ask(q){
+  q=q.trim();if(!q)return;
+  add('me',q);txt.value='';history.push({r:'Utilisateur',t:q});
+  const l=local2(q);
+  if(l){const b=add('ai',l);
+    if(pendingLink){const a=document.createElement('a');a.href=pendingLink;a.target='_blank';a.rel='noopener';a.textContent=' 👉 Ouvrir';a.style.color='var(--accent)';b.appendChild(a);try{window.open(pendingLink,'_blank','noopener')}catch(e){}pendingLink=null}
+    history.push({r:'Cookie',t:l});speak(l);return}
+  if(!sample){const m='Mon cerveau n’est pas disponible dans cette vue. Je comprends seulement mes commandes pour l’instant.';add('ai',m);speak(m);return}
+  const bubble=add('ai','…'),convo=history.slice(-12).map(h=>h.r+' : '+h.t).join('\n');
+  try{const r=await sample(instr()+'\n\nConversation :\n'+convo+'\n\nRéponds maintenant en tant que Cookie.',{cache:false,onText:({text})=>{bubble.textContent=text}});
+    bubble.textContent=r.text;history.push({r:'Cookie',t:r.text});speak(r.text)}
+  catch(e){bubble.textContent=(e&&e.code==='not_granted')?'Autorisation refusée : je ne peux pas réfléchir sans elle.':'Désolé, une erreur est survenue. Réessaie dans un instant.'}
+}
+// Micro de secours : reconnaissance vocale du navigateur (si la dictée Claude est absente)
+let rec=null;
+(()=>{const SR=window.SpeechRecognition||window.webkitSpeechRecognition;if(!SR)return;
+  rec=new SR();rec.lang='fr-FR';rec.interimResults=true;rec.continuous=false;
+  rec.onstart=()=>{listening=true;orb.classList.add('on');$('mic').textContent='⏹';note.textContent='Je t’écoute…'};
+  rec.onend=()=>{listening=false;orb.classList.remove('on');$('mic').textContent='🎤'};
+  rec.onresult=e=>{let t='';for(const r of e.results)t+=r[0].transcript;txt.value=t;if(e.results[e.results.length-1].isFinal){note.textContent='';try{rec.stop()}catch(x){}ask(t)}};
+  rec.onerror=e=>{const c=e&&e.error;note.textContent=(c==='not-allowed'||c==='service-not-allowed')?'Micro bloqué : autorise-le pour cette page dans ton navigateur.':c==='no-speech'?'Je n’ai rien entendu, réessaie.':c==='network'?'Problème de connexion pour la voix.':'Erreur micro ('+(c||'inconnue')+').'};
+})();
+function flush(){const q=buf.trim();buf='';sendT=null;if(!q)return;try{dict.stop()}catch(e){}ask(q)}
+
+$('send').onclick=()=>ask(txt.value);
+txt.addEventListener('keydown',e=>{if(e.key==='Enter')ask(txt.value)});
+$('mute').onclick=()=>{voiceOn=!voiceOn;$('mute').textContent=voiceOn?'🔊':'🔇';if(!voiceOn)try{speechSynthesis.cancel()}catch(e){}};
+$('mic').onclick=()=>{
+  if(!dict){if(!rec){note.textContent='Micro indisponible ici : écris ton message.';return}if(listening){rec.stop();return}try{rec.start()}catch(e){note.textContent='Impossible de démarrer le micro.'}return}
+  if(listening){dict.stop();return}
+  dict.start().catch(e=>{const c=e&&e.code;note.textContent=c==='not_granted'?'Micro refusé : autorise-le dans le menu Permissions de la page ou dans ton navigateur.':c==='unavailable'?'La dictée n’est pas disponible ici.':c==='rate_limited'?'Micro occupé, réessaie dans un instant.':(c==='dismissed'||c==='stopped')?'':'Erreur micro ('+(c||'inconnue')+').'});
+};
+// Raccourcis, couleurs, plein écran
+[['😂 Blague','raconte une blague'],['⏱ 5 min','minuteur de 5 minutes'],['📋 Courses','lis-moi ma liste de courses'],['🎲 Dé','lance un dé'],['🪙 Pile/face','pile ou face'],['🕐 Heure','quelle heure est-il']].forEach(([t,c])=>{const b=document.createElement('button');b.className='alt';b.textContent=t;b.onclick=()=>ask(c);$('chips').appendChild(b)});
+COLORS.forEach(c=>{const b=document.createElement('button');b.className='dot';b.style.background=c;b.title='Couleur';b.onclick=()=>{S.color=c;applyColor();save()};$('dots').appendChild(b)});
+const fs=document.createElement('button');fs.className='alt';fs.style.cssText='min-height:30px;padding:0 8px';fs.textContent='⛶';fs.title='Plein écran';
+fs.onclick=()=>{try{document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen()}catch(e){}};$('dots').appendChild(fs);
+
+(async()=>{
+  await load();applyColor();render();
+  try{sample=await claude.use('sample')}catch(e){}
+  try{dict=await claude.use('dictation')}catch(e){}
+  if(dict){
+    dict.onPartial(({text})=>{clearTimeout(sendT);txt.value=(buf+' '+text).trim()});
+    dict.onFinal(({text})=>{buf+=text;txt.value=buf.trim();clearTimeout(sendT);sendT=setTimeout(flush,1300)});
+    dict.onState(({state})=>{listening=state==='listening';orb.classList.toggle('on',listening);$('mic').textContent=listening?'⏹':'🎤';note.textContent=listening?'Je t’écoute… parle, puis fais une courte pause.':''});
+  }else if(rec){note.textContent='Clique sur 🎤 et parle : j’utilise le micro de ton navigateur.'}else{$('mic').style.display='none';note.textContent='Le micro n’est pas disponible ici : écris à Cookie.'}
+  add('ai',S.nick?'Salut '+S.nick+' ! Que puis-je faire pour toi ?':'Salut, je suis Cookie ! Que puis-je faire pour toi ?');
+})();
+</script>
+</body>
+</html>
